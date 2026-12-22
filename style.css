@@ -37,13 +37,27 @@ body {
 
 #hud {
   display: grid;
-  grid-template-columns: auto auto 1fr auto auto auto;
-  gap: 14px;
+  grid-template-columns: auto auto 1fr auto auto auto auto;
+  gap: 12px;
   align-items: center;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 16px;
+}
+
+.mute-btn {
+  background: rgba(15, 25, 45, 0.9);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.mute-btn:hover {
+  border-color: var(--accent);
 }
 
 .hud-item {

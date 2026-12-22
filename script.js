@@ -25,6 +25,87 @@
   const closeLevelsBtn = document.getElementById("close-levels-btn");
   const howToPlayModal = document.getElementById("how-to-play-modal");
   const closeGuideBtn = document.getElementById("close-guide-btn");
+  const muteBtn = document.getElementById("mute-btn");
+
+  let audioCtx = null;
+  let muted = false;
+  let moveSoundTimer = 0;
+  let oxyWarnTimer = 0;
+
+  function playSound(type) {
+    if (muted) return;
+    if (!audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      audioCtx = new AudioCtx();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "move") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(110, now);
+      gain.gain.setValueAtTime(0.03, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    } else if (type === "leak") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.08);
+      gain.gain.setValueAtTime(0.025, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (type === "repair") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.linearRampToValueAtTime(540, now + 0.07);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    } else if (type === "repaired") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523, now);
+      osc.frequency.setValueAtTime(659, now + 0.07);
+      osc.frequency.setValueAtTime(784, now + 0.14);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    } else if (type === "oxygenLow") {
+      osc.type = "square";
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (type === "win") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(554, now + 0.1);
+      osc.frequency.setValueAtTime(659, now + 0.2);
+      osc.frequency.setValueAtTime(880, now + 0.3);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    } else if (type === "lose") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(260, now);
+      osc.frequency.exponentialRampToValueAtTime(80, now + 0.4);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    }
+  }
 
   const W = canvas.width;
   const H = canvas.height;
@@ -288,6 +369,7 @@
   }
 
   function winGame() {
+    playSound("win");
     state.running = false;
     if (state.score > bestScore) {
       bestScore = state.score;
@@ -315,6 +397,7 @@
   }
 
   function endGame(title = "OXYGEN DEPLETED", desc = "Sector G0161 lost pressure. Ready for another repair run?") {
+    playSound("lose");
     state.running = false;
     if (state.score > bestScore) {
       bestScore = state.score;
@@ -361,6 +444,11 @@
       p.facingX = dx;
       p.facingY = dy;
       p.walkCycle += dt * 12;
+      moveSoundTimer -= dt;
+      if (moveSoundTimer <= 0) {
+        playSound("move");
+        moveSoundTimer = 0.22;
+      }
     }
 
     const moveFactor = p.stunTimer > 0 ? 0.35 : 1;
@@ -422,11 +510,13 @@
         leak.progress += dt;
         if (Math.random() < 0.4) {
           emitParticles(leak.x, leak.y, "#38bdf8", 1);
+          playSound("repair");
         }
         if (leak.progress >= leak.maxProgress) {
           leak.progress = leak.maxProgress;
           leak.status = "repaired";
           leak.nearby = false;
+          playSound("repaired");
           emitParticles(leak.x, leak.y, "#22c55e", 16);
           state.score += 100;
           hudScore.textContent = state.score;
@@ -592,6 +682,13 @@
     hudOxygenBar.style.width = `${state.oxygen}%`;
     hudOxygenBar.classList.toggle("low", state.oxygen < 30);
     hudOxygenText.classList.toggle("low", state.oxygen < 30);
+    if (state.oxygen < 30) {
+      oxyWarnTimer -= dt;
+      if (oxyWarnTimer <= 0) {
+        playSound("oxygenLow");
+        oxyWarnTimer = 1.2;
+      }
+    }
 
     // Independent countdown timer for Level 2+
     if (state.level >= 2 && state.timeLeft !== null) {
@@ -1063,6 +1160,10 @@
   });
   closeGuideBtn.addEventListener("click", () => {
     howToPlayModal.classList.remove("visible");
+  });
+  muteBtn.addEventListener("click", () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? "🔇" : "🔊";
   });
 
   // Initial background render
