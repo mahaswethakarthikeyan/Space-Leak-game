@@ -208,7 +208,7 @@
     p.x = Math.max(wallInset, Math.min(W - wallInset, p.x));
     p.y = Math.max(wallInset, Math.min(H - wallInset, p.y));
 
-    const isSealingInput = keys.has("Space") || pointerDown;
+    const isSealingInput = keys.has("KeyE") || keys.has("Space") || pointerDown;
     p.sealing = false;
 
     for (let i = state.leaks.length - 1; i >= 0; i--) {
@@ -247,7 +247,10 @@
       }
 
       // Separate repair status per breach
-      if (isSealingInput && p.stunTimer <= 0 && dist < minDist + 20) {
+      const inRange = dist < minDist + 26;
+      leak.nearby = inRange;
+
+      if (isSealingInput && p.stunTimer <= 0 && inRange) {
         p.sealing = true;
         leak.status = "sealing";
         leak.progress += dt;
@@ -504,6 +507,23 @@
         ctx.beginPath();
         ctx.arc(leak.x, leak.y, leak.radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
         ctx.stroke();
+      }
+
+      if (leak.nearby && leak.status !== "sealing") {
+        const promptY = leak.y < 100 ? leak.y + 36 : leak.y - 32;
+        ctx.fillStyle = "rgba(13, 21, 38, 0.9)";
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(leak.x - 62, promptY - 12, 124, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Press E to Repair", leak.x, promptY - 1);
       }
     }
 
