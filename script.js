@@ -15,6 +15,9 @@
   const finalScoreEl = document.getElementById("final-score");
   const continueBtn = document.getElementById("continue-btn");
   const startBtn = document.getElementById("start-btn");
+  const howToPlayBtn = document.getElementById("how-to-play-btn");
+  const howToPlayModal = document.getElementById("how-to-play-modal");
+  const closeGuideBtn = document.getElementById("close-guide-btn");
 
   const W = canvas.width;
   const H = canvas.height;
@@ -977,6 +980,12 @@
 
   continueBtn.addEventListener("click", continueNextSector);
   startBtn.addEventListener("click", startGame);
+  howToPlayBtn.addEventListener("click", () => {
+    howToPlayModal.classList.add("visible");
+  });
+  closeGuideBtn.addEventListener("click", () => {
+    howToPlayModal.classList.remove("visible");
+  });
 
   // Initial background render
   draw();
