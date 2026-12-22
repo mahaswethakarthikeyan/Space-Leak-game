@@ -16,19 +16,35 @@
   const finalScoreEl = document.getElementById("final-score");
   const continueBtn = document.getElementById("continue-btn");
   const startBtn = document.getElementById("start-btn");
+  const restartBtn = document.getElementById("restart-btn");
+  const levelSelectBtn = document.getElementById("level-select-btn");
   const howToPlayBtn = document.getElementById("how-to-play-btn");
+  const mainMenuBtn = document.getElementById("main-menu-btn");
+  const levelSelectModal = document.getElementById("level-select-modal");
+  const levelGrid = document.getElementById("level-grid");
+  const closeLevelsBtn = document.getElementById("close-levels-btn");
   const howToPlayModal = document.getElementById("how-to-play-modal");
   const closeGuideBtn = document.getElementById("close-guide-btn");
 
   const W = canvas.width;
   const H = canvas.height;
   const STORAGE_KEY = "space_leak_g0161_best";
+  const UNLOCK_KEY = "space_leak_g0161_unlocked";
+
+  const levelNames = [
+    "Level 1: Training Zone",
+    "Level 2: Obstacle Zone",
+    "Level 3: Emergency Zone",
+    "Level 4: Power Failure Zone",
+    "Level 5: Critical Mission",
+  ];
 
   const keys = new Set();
   let pointerDown = false;
   let pointerPos = { x: W / 2, y: H / 2 };
 
   let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
+  let unlockedLevel = Math.max(1, Math.min(5, Number(localStorage.getItem(UNLOCK_KEY) || 1)));
   hudBest.textContent = bestScore;
 
   const stars = Array.from({ length: 85 }, () => ({
@@ -200,43 +216,75 @@
     }
   }
 
-  function startGame() {
+  function startLevel(levelNum, carriedScore = 0) {
     state = createInitialState();
-    spawnLeak();
-    spawnLeak();
-    overlay.classList.remove("visible");
-    finalScoreEl.classList.add("hidden");
-    continueBtn.classList.add("hidden");
-    lastTime = performance.now();
-    if (animId) cancelAnimationFrame(animId);
-    animId = requestAnimationFrame(loop);
-  }
-
-  function continueNextSector() {
-    const nextLevel = state.level + 1;
-    const carriedScore = state.score;
-    state = createInitialState();
-    state.level = nextLevel;
+    state.level = levelNum;
     state.score = carriedScore;
     state.oxygen = 100;
-    state.timeLeft = Math.max(25, 50 - (state.level - 2) * 5);
-    const breachCount = Math.min(6, 2 + state.level - 1);
+    state.timeLeft = levelNum >= 2 ? Math.max(25, 50 - (levelNum - 2) * 5) : null;
+
+    const breachCount = Math.min(6, 2 + levelNum - 1);
     for (let i = 0; i < breachCount; i++) {
       spawnLeak();
     }
-    if (state.level >= 5 && state.leaks.length > 0) {
+    if (levelNum >= 5 && state.leaks.length > 0) {
       const crit = state.leaks[0];
       crit.critical = true;
       crit.radius = 24;
       crit.maxProgress = 2.6;
     }
-    setupLevelBlockers(state.level);
+    setupLevelBlockers(levelNum);
+
     overlay.classList.remove("visible");
+    levelSelectModal.classList.remove("visible");
     finalScoreEl.classList.add("hidden");
     continueBtn.classList.add("hidden");
+    restartBtn.classList.add("hidden");
+    mainMenuBtn.classList.add("hidden");
     lastTime = performance.now();
     if (animId) cancelAnimationFrame(animId);
     animId = requestAnimationFrame(loop);
+  }
+
+  function startGame() {
+    startLevel(1, 0);
+  }
+
+  function continueNextSector() {
+    startLevel(state.level + 1, state.score);
+  }
+
+  function showMainMenu() {
+    state = null;
+    overlayTitle.textContent = "SPACE LEAK";
+    overlayDesc.textContent =
+      "Hull breaches are draining station oxygen. Move with WASD / Arrows and press E near a breach to repair it.";
+    finalScoreEl.classList.add("hidden");
+    continueBtn.classList.add("hidden");
+    restartBtn.classList.add("hidden");
+    mainMenuBtn.classList.add("hidden");
+    startBtn.classList.remove("hidden");
+    levelSelectBtn.classList.remove("hidden");
+    howToPlayBtn.classList.remove("hidden");
+    overlay.classList.add("visible");
+    draw();
+  }
+
+  function renderLevelSelect() {
+    levelGrid.innerHTML = "";
+    levelNames.forEach((name, idx) => {
+      const lvl = idx + 1;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "level-btn";
+      const unlocked = lvl <= unlockedLevel;
+      btn.disabled = !unlocked;
+      btn.innerHTML = `<span>${name}</span><span>${unlocked ? "UNLOCKED" : "LOCKED"}</span>`;
+      if (unlocked) {
+        btn.addEventListener("click", () => startLevel(lvl, 0));
+      }
+      levelGrid.appendChild(btn);
+    });
   }
 
   function winGame() {
@@ -246,15 +294,23 @@
       localStorage.setItem(STORAGE_KEY, String(bestScore));
       hudBest.textContent = bestScore;
     }
+    if (state.level >= unlockedLevel && state.level < 5) {
+      unlockedLevel = state.level + 1;
+      localStorage.setItem(UNLOCK_KEY, String(unlockedLevel));
+    }
     const isFinal = state.level >= 5;
-    overlayTitle.textContent = isFinal ? "MISSION COMPLETE" : "SECTOR SECURED";
+    overlayTitle.textContent = isFinal ? "MISSION COMPLETE" : "LEVEL COMPLETE";
     overlayDesc.textContent = isFinal
       ? "All 5 sectors including the Critical Mission are secured. Station G0161 is saved!"
       : `All hull breaches in Sector G0161-${state.level} repaired!`;
     finalScoreEl.textContent = `Score: ${state.score}  |  Best: ${bestScore}`;
     finalScoreEl.classList.remove("hidden");
     continueBtn.classList.toggle("hidden", isFinal);
-    startBtn.textContent = "RESTART";
+    startBtn.classList.add("hidden");
+    levelSelectBtn.classList.add("hidden");
+    howToPlayBtn.classList.add("hidden");
+    restartBtn.classList.remove("hidden");
+    mainMenuBtn.classList.remove("hidden");
     overlay.classList.add("visible");
   }
 
@@ -270,7 +326,11 @@
     finalScoreEl.textContent = `Score: ${state.score}  |  Best: ${bestScore}`;
     finalScoreEl.classList.remove("hidden");
     continueBtn.classList.add("hidden");
-    startBtn.textContent = "RESTART";
+    startBtn.classList.add("hidden");
+    levelSelectBtn.classList.add("hidden");
+    howToPlayBtn.classList.add("hidden");
+    restartBtn.classList.remove("hidden");
+    mainMenuBtn.classList.remove("hidden");
     overlay.classList.add("visible");
   }
 
@@ -989,6 +1049,15 @@
 
   continueBtn.addEventListener("click", continueNextSector);
   startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", () => startLevel(state ? state.level : 1, 0));
+  mainMenuBtn.addEventListener("click", showMainMenu);
+  levelSelectBtn.addEventListener("click", () => {
+    renderLevelSelect();
+    levelSelectModal.classList.add("visible");
+  });
+  closeLevelsBtn.addEventListener("click", () => {
+    levelSelectModal.classList.remove("visible");
+  });
   howToPlayBtn.addEventListener("click", () => {
     howToPlayModal.classList.add("visible");
   });

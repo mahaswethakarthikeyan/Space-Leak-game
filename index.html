@@ -52,10 +52,22 @@
           </p>
           <p id="final-score" class="final-score hidden"></p>
           <div class="overlay-actions">
-            <button id="continue-btn" class="hidden" type="button">CONTINUE</button>
-            <button id="start-btn" type="button">LAUNCH REPAIR</button>
+            <button id="continue-btn" class="hidden" type="button">NEXT LEVEL</button>
+            <button id="start-btn" type="button">START GAME</button>
+            <button id="restart-btn" class="hidden" type="button">RESTART</button>
+            <button id="level-select-btn" type="button">LEVEL SELECT</button>
             <button id="how-to-play-btn" type="button">HOW TO PLAY</button>
+            <button id="main-menu-btn" class="hidden" type="button">MAIN MENU</button>
           </div>
+        </div>
+      </div>
+
+      <div id="level-select-modal" class="overlay">
+        <div class="panel guide-panel">
+          <p class="code">SECTOR SELECTION</p>
+          <h2>SELECT LEVEL</h2>
+          <div id="level-grid" class="level-grid"></div>
+          <button id="close-levels-btn" type="button">BACK TO MENU</button>
         </div>
       </div>
 
