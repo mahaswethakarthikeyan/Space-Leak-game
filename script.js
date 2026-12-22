@@ -1,0 +1,443 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const hudLevel = document.getElementById("hud-level");
+  const hudOxygenBar = document.getElementById("oxygen-bar");
+  const hudOxygenText = document.getElementById("hud-oxygen-text");
+  const hudScore = document.getElementById("hud-score");
+  const hudBest = document.getElementById("hud-best");
+
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayDesc = document.getElementById("overlay-desc");
+  const finalScoreEl = document.getElementById("final-score");
+  const startBtn = document.getElementById("start-btn");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const STORAGE_KEY = "space_leak_g0161_best";
+
+  const keys = new Set();
+  let pointerDown = false;
+  let pointerPos = { x: W / 2, y: H / 2 };
+
+  let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
+  hudBest.textContent = bestScore;
+
+  const stars = Array.from({ length: 85 }, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: Math.random() * 1.6 + 0.4,
+    alpha: Math.random() * 0.7 + 0.25,
+    speed: Math.random() * 10 + 4,
+  }));
+
+  let state = null;
+  let lastTime = 0;
+  let animId = null;
+
+  function createInitialState() {
+    return {
+      running: true,
+      oxygen: 100,
+      score: 0,
+      level: 1,
+      spawnTimer: 0.6,
+      canisterTimer: 7,
+      debrisTimer: 2.5,
+      player: {
+        x: W / 2,
+        y: H / 2,
+        vx: 0,
+        vy: 0,
+        radius: 15,
+        speed: 270,
+        stunTimer: 0,
+        sealing: false,
+      },
+      leaks: [],
+      canisters: [],
+      debris: [],
+      particles: [],
+    };
+  }
+
+  function spawnLeak() {
+    const margin = 52;
+    const x = margin + Math.random() * (W - margin * 2);
+    const y = margin + Math.random() * (H - margin * 2);
+    state.leaks.push({
+      x,
+      y,
+      radius: 18,
+      progress: 0,
+      maxProgress: Math.max(0.75, 1.35 - state.level * 0.05),
+      pulse: Math.random() * Math.PI * 2,
+    });
+  }
+
+  function spawnCanister() {
+    const margin = 45;
+    state.canisters.push({
+      x: margin + Math.random() * (W - margin * 2),
+      y: margin + Math.random() * (H - margin * 2),
+      radius: 12,
+      life: 10,
+      bob: Math.random() * Math.PI * 2,
+    });
+  }
+
+  function spawnDebris() {
+    const fromLeft = Math.random() < 0.5;
+    const speed = 90 + Math.random() * 70 + state.level * 12;
+    state.debris.push({
+      x: fromLeft ? -20 : W + 20,
+      y: 40 + Math.random() * (H - 80),
+      vx: fromLeft ? speed : -speed,
+      vy: (Math.random() - 0.5) * 60,
+      radius: 12 + Math.random() * 6,
+      angle: 0,
+      spin: (Math.random() - 0.5) * 4,
+    });
+  }
+
+  function emitParticles(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 40 + Math.random() * 120;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.4 + Math.random() * 0.35,
+        maxLife: 0.75,
+        color,
+        size: 2 + Math.random() * 2.5,
+      });
+    }
+  }
+
+  function startGame() {
+    state = createInitialState();
+    spawnLeak();
+    spawnLeak();
+    overlay.classList.remove("visible");
+    finalScoreEl.classList.add("hidden");
+    lastTime = performance.now();
+    if (animId) cancelAnimationFrame(animId);
+    animId = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    state.running = false;
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+      hudBest.textContent = bestScore;
+    }
+    overlayTitle.textContent = "OXYGEN DEPLETED";
+    overlayDesc.textContent = "Sector G0161 lost pressure. Ready for another repair run?";
+    finalScoreEl.textContent = `Breaches Sealed: ${state.score}  |  Best: ${bestScore}`;
+    finalScoreEl.classList.remove("hidden");
+    startBtn.textContent = "RETRY SECTOR";
+    overlay.classList.add("visible");
+  }
+
+  function update(dt) {
+    for (const s of stars) {
+      s.x -= s.speed * dt;
+      if (s.x < 0) s.x = W;
+    }
+
+    if (!state || !state.running) return;
+
+    const p = state.player;
+    if (p.stunTimer > 0) {
+      p.stunTimer = Math.max(0, p.stunTimer - dt);
+    }
+
+    let dx = 0;
+    let dy = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      dx /= len;
+      dy /= len;
+    }
+
+    const moveFactor = p.stunTimer > 0 ? 0.35 : 1;
+    p.x += dx * p.speed * moveFactor * dt;
+    p.y += dy * p.speed * moveFactor * dt;
+
+    p.x = Math.max(p.radius + 10, Math.min(W - p.radius - 10, p.x));
+    p.y = Math.max(p.radius + 10, Math.min(H - p.radius - 10, p.y));
+
+    const isSealingInput = keys.has("Space") || pointerDown;
+    p.sealing = false;
+
+    for (let i = state.leaks.length - 1; i >= 0; i--) {
+      const leak = state.leaks[i];
+      leak.pulse += dt * 4;
+      const dist = Math.hypot(p.x - leak.x, p.y - leak.y);
+      if (isSealingInput && p.stunTimer <= 0 && dist < p.radius + leak.radius + 18) {
+        p.sealing = true;
+        leak.progress += dt;
+        if (Math.random() < 0.4) {
+          emitParticles(leak.x, leak.y, "#38bdf8", 1);
+        }
+        if (leak.progress >= leak.maxProgress) {
+          emitParticles(leak.x, leak.y, "#22c55e", 16);
+          state.leaks.splice(i, 1);
+          state.score += 1;
+          state.level = 1 + Math.floor(state.score / 5);
+          state.oxygen = Math.min(100, state.oxygen + 5);
+        }
+      } else {
+        leak.progress = Math.max(0, leak.progress - dt * 0.4);
+      }
+    }
+
+    // Drain oxygen based on active leaks
+    const drainRate = 1.6 + state.leaks.length * (1.35 + state.level * 0.12);
+    state.oxygen = Math.max(0, state.oxygen - drainRate * dt);
+
+    // Spawners
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      if (state.leaks.length < 6 + Math.min(4, state.level)) {
+        spawnLeak();
+      }
+      state.spawnTimer = Math.max(1.2, 3.2 - state.level * 0.18);
+    }
+
+    state.canisterTimer -= dt;
+    if (state.canisterTimer <= 0) {
+      spawnCanister();
+      state.canisterTimer = 8 + Math.random() * 4;
+    }
+
+    state.debrisTimer -= dt;
+    if (state.debrisTimer <= 0) {
+      spawnDebris();
+      state.debrisTimer = Math.max(1.1, 3.0 - state.level * 0.15);
+    }
+
+    // Canisters
+    for (let i = state.canisters.length - 1; i >= 0; i--) {
+      const c = state.canisters[i];
+      c.life -= dt;
+      c.bob += dt * 3;
+      if (Math.hypot(p.x - c.x, p.y - c.y) < p.radius + c.radius) {
+        state.oxygen = Math.min(100, state.oxygen + 22);
+        emitParticles(c.x, c.y, "#60a5fa", 12);
+        state.canisters.splice(i, 1);
+      } else if (c.life <= 0) {
+        state.canisters.splice(i, 1);
+      }
+    }
+
+    // Debris
+    for (let i = state.debris.length - 1; i >= 0; i--) {
+      const d = state.debris[i];
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.angle += d.spin * dt;
+
+      if (Math.hypot(p.x - d.x, p.y - d.y) < p.radius + d.radius) {
+        p.stunTimer = 0.75;
+        state.oxygen = Math.max(0, state.oxygen - 6);
+        emitParticles(p.x, p.y, "#f43f5e", 14);
+        state.debris.splice(i, 1);
+        continue;
+      }
+
+      if (d.x < -50 || d.x > W + 50 || d.y < -50 || d.y > H + 50) {
+        state.debris.splice(i, 1);
+      }
+    }
+
+    // Particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    // Update HUD
+    hudLevel.textContent = `G0161-${state.level}`;
+    hudScore.textContent = state.score;
+    const oxyPct = Math.ceil(state.oxygen);
+    hudOxygenText.textContent = `${oxyPct}%`;
+    hudOxygenBar.style.width = `${state.oxygen}%`;
+    hudOxygenBar.classList.toggle("low", state.oxygen < 30);
+
+    if (state.oxygen <= 0) {
+      endGame();
+    }
+  }
+
+  function drawGrid() {
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+    ctx.lineWidth = 1;
+    const step = 45;
+    for (let x = step; x < W; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = step; y < H; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Stars
+    for (const s of stars) {
+      ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawGrid();
+
+    if (!state) return;
+
+    // Leaks
+    for (const leak of state.leaks) {
+      const pulseR = leak.radius + Math.sin(leak.pulse) * 3;
+      ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(leak.x, leak.y, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(244, 63, 94, 0.22)";
+      ctx.beginPath();
+      ctx.arc(leak.x, leak.y, leak.radius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (leak.progress > 0) {
+        const ratio = leak.progress / leak.maxProgress;
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(leak.x, leak.y, leak.radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      }
+    }
+
+    // Canisters
+    for (const c of state.canisters) {
+      const cy = c.y + Math.sin(c.bob) * 3;
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(c.x, cy, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#04101f";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("O2", c.x, cy + 0.5);
+    }
+
+    // Debris
+    for (const d of state.debris) {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.angle);
+      ctx.fillStyle = "#64748b";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(-d.radius * 0.8, -d.radius * 0.6, d.radius * 1.6, d.radius * 1.2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Player
+    const p = state.player;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.sealing) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = p.stunTimer > 0 ? "#fb7185" : "#e2e8f0";
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Visor
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(4, -2, p.radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Particles
+    for (const pt of state.particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    draw();
+    if (state && state.running) {
+      animId = requestAnimationFrame(loop);
+    }
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+      e.preventDefault();
+    }
+    keys.add(e.code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    pointerDown = true;
+    const rect = canvas.getBoundingClientRect();
+    pointerPos.x = ((e.clientX - rect.left) / rect.width) * W;
+    pointerPos.y = ((e.clientY - rect.top) / rect.height) * H;
+  });
+
+  window.addEventListener("pointerup", () => {
+    pointerDown = false;
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  // Initial background render
+  draw();
+})();
