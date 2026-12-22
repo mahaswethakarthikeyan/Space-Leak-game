@@ -325,25 +325,27 @@
     const drainRate = activeLeaks > 0 ? activeLeaks * (1.8 + state.level * 0.15) : 0;
     state.oxygen = Math.max(0, state.oxygen - drainRate * dt);
 
-    // Spawners
-    state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0) {
-      if (state.leaks.length < 6 + Math.min(4, state.level)) {
-        spawnLeak();
+    // Spawners (Level 1 Training Zone has fixed 2 breaches and no moving debris)
+    if (state.level >= 2) {
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        if (state.leaks.length < 6 + Math.min(4, state.level)) {
+          spawnLeak();
+        }
+        state.spawnTimer = Math.max(1.2, 3.2 - state.level * 0.18);
       }
-      state.spawnTimer = Math.max(1.2, 3.2 - state.level * 0.18);
+
+      state.debrisTimer -= dt;
+      if (state.debrisTimer <= 0) {
+        spawnDebris();
+        state.debrisTimer = Math.max(1.1, 3.0 - state.level * 0.15);
+      }
     }
 
     state.canisterTimer -= dt;
     if (state.canisterTimer <= 0) {
       spawnCanister();
       state.canisterTimer = 8 + Math.random() * 4;
-    }
-
-    state.debrisTimer -= dt;
-    if (state.debrisTimer <= 0) {
-      spawnDebris();
-      state.debrisTimer = Math.max(1.1, 3.0 - state.level * 0.15);
     }
 
     // Canisters
@@ -390,7 +392,7 @@
     }
 
     // Update HUD
-    hudLevel.textContent = `G0161-${state.level}`;
+    hudLevel.textContent = state.level === 1 ? "TRAINING" : `G0161-${state.level}`;
     hudScore.textContent = state.score;
     const oxyPct = Math.ceil(state.oxygen);
     hudOxygenText.textContent = `${oxyPct}%`;
@@ -528,6 +530,22 @@
     drawSpaceshipInterior();
 
     if (!state) return;
+
+    if (state.level === 1 && state.running) {
+      ctx.fillStyle = "rgba(13, 21, 38, 0.8)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 260, 48, 520, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#bae6fd";
+      ctx.font = "600 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("TRAINING ZONE: Move with WASD / Arrows • Press E near both breaches to repair", W / 2, 62);
+    }
 
     // Leaks (cracks, sparks, and air leakage)
     for (const leak of state.leaks) {
