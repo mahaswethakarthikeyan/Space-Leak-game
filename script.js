@@ -69,6 +69,9 @@
         vy: 0,
         radius: 15,
         speed: 270,
+        facingX: 1,
+        facingY: 0,
+        walkCycle: 0,
         stunTimer: 0,
         sealing: false,
       },
@@ -188,14 +191,19 @@
       const len = Math.hypot(dx, dy);
       dx /= len;
       dy /= len;
+      p.facingX = dx;
+      p.facingY = dy;
+      p.walkCycle += dt * 12;
     }
 
     const moveFactor = p.stunTimer > 0 ? 0.35 : 1;
     p.x += dx * p.speed * moveFactor * dt;
     p.y += dy * p.speed * moveFactor * dt;
 
-    p.x = Math.max(p.radius + 10, Math.min(W - p.radius - 10, p.x));
-    p.y = Math.max(p.radius + 10, Math.min(H - p.radius - 10, p.y));
+    // Keep player inside the spaceship interior floor boundaries
+    const wallInset = 48 + p.radius;
+    p.x = Math.max(wallInset, Math.min(W - wallInset, p.x));
+    p.y = Math.max(wallInset, Math.min(H - wallInset, p.y));
 
     const isSealingInput = keys.has("Space") || pointerDown;
     p.sealing = false;
@@ -463,10 +471,14 @@
       ctx.restore();
     }
 
-    // Player
+    // Player (2D Astronaut Sprite)
     const p = state.player;
+    const angle = Math.atan2(p.facingY, p.facingX);
+    const bob = Math.sin(p.walkCycle) * 1.5;
+
     ctx.save();
     ctx.translate(p.x, p.y);
+
     if (p.sealing) {
       ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
       ctx.lineWidth = 2;
@@ -474,16 +486,30 @@
       ctx.arc(0, 0, p.radius + 10, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    ctx.rotate(angle);
+
+    // Oxygen backpack
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(-16, -8, 7, 16);
+
+    // Boots / feet
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(-6 + bob, -12, 7, 4);
+    ctx.fillRect(-6 - bob, 8, 7, 4);
+
+    // Spacesuit torso / helmet
     ctx.fillStyle = p.stunTimer > 0 ? "#fb7185" : "#e2e8f0";
     ctx.beginPath();
-    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, p.radius - 1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Visor
+    // Helmet visor
     ctx.fillStyle = "#38bdf8";
     ctx.beginPath();
-    ctx.arc(4, -2, p.radius * 0.45, 0, Math.PI * 2);
+    ctx.arc(5, 0, p.radius * 0.48, -Math.PI * 0.45, Math.PI * 0.45);
     ctx.fill();
+
     ctx.restore();
 
     // Particles
