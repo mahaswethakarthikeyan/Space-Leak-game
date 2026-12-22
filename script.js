@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const hudLevel = document.getElementById("hud-level");
+  const hudTime = document.getElementById("hud-time");
   const hudOxygenBar = document.getElementById("oxygen-bar");
   const hudOxygenText = document.getElementById("hud-oxygen-text");
   const hudScore = document.getElementById("hud-score");
@@ -58,6 +59,7 @@
       oxygen: 100,
       score: 0,
       level: 1,
+      timeLeft: null,
       spawnTimer: 0.6,
       canisterTimer: 7,
       debrisTimer: 2.5,
@@ -155,16 +157,16 @@
     animId = requestAnimationFrame(loop);
   }
 
-  function endGame() {
+  function endGame(title = "OXYGEN DEPLETED", desc = "Sector G0161 lost pressure. Ready for another repair run?") {
     state.running = false;
     if (state.score > bestScore) {
       bestScore = state.score;
       localStorage.setItem(STORAGE_KEY, String(bestScore));
       hudBest.textContent = bestScore;
     }
-    overlayTitle.textContent = "OXYGEN DEPLETED";
-    overlayDesc.textContent = "Sector G0161 lost pressure. Ready for another repair run?";
-    finalScoreEl.textContent = `Breaches Sealed: ${state.score}  |  Best: ${bestScore}`;
+    overlayTitle.textContent = title;
+    overlayDesc.textContent = desc;
+    finalScoreEl.textContent = `Score: ${state.score}  |  Best: ${bestScore}`;
     finalScoreEl.classList.remove("hidden");
     startBtn.textContent = "RETRY SECTOR";
     overlay.classList.add("visible");
@@ -266,7 +268,11 @@
           emitParticles(leak.x, leak.y, "#22c55e", 16);
           state.score += 100;
           hudScore.textContent = state.score;
-          state.level = 1 + Math.floor(state.score / 500);
+          const nextLevel = 1 + Math.floor(state.score / 500);
+          if (nextLevel > state.level) {
+            state.level = nextLevel;
+            state.timeLeft = Math.max(25, 50 - (state.level - 2) * 5);
+          }
           state.oxygen = Math.min(100, state.oxygen + 5);
         }
       } else {
@@ -351,6 +357,20 @@
     hudOxygenText.textContent = `${oxyPct}%`;
     hudOxygenBar.style.width = `${state.oxygen}%`;
     hudOxygenBar.classList.toggle("low", state.oxygen < 30);
+
+    // Independent countdown timer for Level 2+
+    if (state.level >= 2 && state.timeLeft !== null) {
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      hudTime.textContent = `${Math.ceil(state.timeLeft)}s`;
+      hudTime.classList.toggle("low", state.timeLeft <= 10);
+      if (state.timeLeft <= 0) {
+        endGame("TIME EXPIRED", "Sector G0161 repair window closed. Ready for another run?");
+        return;
+      }
+    } else {
+      hudTime.textContent = "--";
+      hudTime.classList.remove("low");
+    }
 
     if (state.oxygen <= 0) {
       endGame();

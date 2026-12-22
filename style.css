@@ -37,7 +37,7 @@ body {
 
 #hud {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto auto 1fr auto auto;
   gap: 16px;
   align-items: center;
   background: var(--panel);
@@ -87,6 +87,11 @@ body {
 
 .bar-fill.low {
   background: linear-gradient(90deg, var(--danger), #fb7185);
+}
+
+#hud-time.low {
+  color: var(--danger);
+  text-shadow: 0 0 10px rgba(244, 63, 94, 0.6);
 }
 
 #canvas-wrapper {
