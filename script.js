@@ -33,6 +33,22 @@
     speed: Math.random() * 10 + 4,
   }));
 
+  // Designated hull breach locations around the spaceship interior
+  const breachLocations = [
+    { x: 130, y: 68, label: "PORT-A1" },
+    { x: 450, y: 68, label: "BOW-01" },
+    { x: 770, y: 68, label: "STBD-A1" },
+    { x: 76, y: 280, label: "PORT-MID" },
+    { x: 824, y: 280, label: "STBD-MID" },
+    { x: 130, y: 492, label: "PORT-B2" },
+    { x: 450, y: 492, label: "AFT-01" },
+    { x: 770, y: 492, label: "STBD-B2" },
+    { x: 290, y: 195, label: "DECK-L1" },
+    { x: 610, y: 195, label: "DECK-R1" },
+    { x: 290, y: 365, label: "DECK-L2" },
+    { x: 610, y: 365, label: "DECK-R2" },
+  ];
+
   let state = null;
   let lastTime = 0;
   let animId = null;
@@ -64,12 +80,15 @@
   }
 
   function spawnLeak() {
-    const margin = 52;
-    const x = margin + Math.random() * (W - margin * 2);
-    const y = margin + Math.random() * (H - margin * 2);
+    const available = breachLocations.filter(
+      (loc) => !state.leaks.some((l) => l.x === loc.x && l.y === loc.y)
+    );
+    const pool = available.length > 0 ? available : breachLocations;
+    const spot = pool[Math.floor(Math.random() * pool.length)];
     state.leaks.push({
-      x,
-      y,
+      x: spot.x,
+      y: spot.y,
+      label: spot.label,
       radius: 18,
       progress: 0,
       maxProgress: Math.max(0.75, 1.35 - state.level * 0.05),
@@ -284,21 +303,95 @@
     }
   }
 
-  function drawGrid() {
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+  function drawSpaceshipInterior() {
+    const pad = 34;
+    const iw = W - pad * 2;
+    const ih = H - pad * 2;
+
+    // Outer hull shadow & metallic frame
+    ctx.fillStyle = "#0b1324";
+    ctx.strokeStyle = "#1e3252";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, iw, ih, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    // Floor deck base
+    ctx.fillStyle = "#0f192d";
+    ctx.beginPath();
+    ctx.roundRect(pad + 14, pad + 14, iw - 28, ih - 28, 12);
+    ctx.fill();
+
+    // Deck plating grid
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
     ctx.lineWidth = 1;
-    const step = 45;
-    for (let x = step; x < W; x += step) {
+    const step = 48;
+    for (let x = pad + 14 + step; x < W - pad - 14; x += step) {
       ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
+      ctx.moveTo(x, pad + 14);
+      ctx.lineTo(x, H - pad - 14);
       ctx.stroke();
     }
-    for (let y = step; y < H; y += step) {
+    for (let y = pad + 14 + step; y < H - pad - 14; y += step) {
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
+      ctx.moveTo(pad + 14, y);
+      ctx.lineTo(W - pad - 14, y);
       ctx.stroke();
+    }
+
+    // Central walkway & sector emblem
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(210, 145, W - 420, H - 290);
+
+    ctx.fillStyle = "rgba(56, 189, 248, 0.06)";
+    ctx.font = "bold 26px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("SECTOR G0161", W / 2, H / 2);
+
+    // Control panels along walls
+    const panels = [
+      { x: 250, y: pad + 4, w: 96, h: 16, horiz: true },
+      { x: 554, y: pad + 4, w: 96, h: 16, horiz: true },
+      { x: 250, y: H - pad - 20, w: 96, h: 16, horiz: true },
+      { x: 554, y: H - pad - 20, w: 96, h: 16, horiz: true },
+      { x: pad + 4, y: 150, w: 16, h: 86, horiz: false },
+      { x: W - pad - 20, y: 150, w: 16, h: 86, horiz: false },
+    ];
+
+    const t = performance.now() * 0.003;
+    for (let i = 0; i < panels.length; i++) {
+      const pn = panels[i];
+      ctx.fillStyle = "#16243e";
+      ctx.strokeStyle = "#2b4570";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(pn.x, pn.y, pn.w, pn.h);
+      ctx.strokeRect(pn.x, pn.y, pn.w, pn.h);
+
+      // Glowing status LEDs
+      for (let j = 0; j < 3; j++) {
+        const blink = Math.sin(t + i + j * 1.3) > 0;
+        ctx.fillStyle = blink ? "#38bdf8" : "#22c55e";
+        const lx = pn.horiz ? pn.x + 16 + j * 28 : pn.x + 5;
+        const ly = pn.horiz ? pn.y + 5 : pn.y + 16 + j * 24;
+        ctx.fillRect(lx, ly, 6, 6);
+      }
+    }
+
+    // Hull breach port plates
+    for (const loc of breachLocations) {
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(loc.x, loc.y, 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+      ctx.beginPath();
+      ctx.arc(loc.x, loc.y, 10, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -313,7 +406,7 @@
       ctx.fill();
     }
 
-    drawGrid();
+    drawSpaceshipInterior();
 
     if (!state) return;
 
