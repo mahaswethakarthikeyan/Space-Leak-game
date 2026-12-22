@@ -507,6 +507,8 @@
         ? "OBSTACLE"
         : state.level === 3
         ? "EMERGENCY"
+        : state.level === 4
+        ? "POWER FAIL"
         : `G0161-${state.level}`;
     hudScore.textContent = state.score;
     const oxyPct = Math.ceil(state.oxygen);
@@ -905,6 +907,17 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Power Failure Zone (Level 4+): dark surroundings, circular astronaut light, flickering lights
+    if (state.level >= 4 && state.running) {
+      const flicker = Math.random() < 0.15 ? 0.82 : 0.94;
+      const grad = ctx.createRadialGradient(p.x, p.y, 35, p.x, p.y, 165);
+      grad.addColorStop(0, "rgba(2, 4, 10, 0)");
+      grad.addColorStop(0.65, "rgba(2, 4, 10, 0.55)");
+      grad.addColorStop(1, `rgba(2, 4, 10, ${flicker})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
   }
 
   function loop(now) {
