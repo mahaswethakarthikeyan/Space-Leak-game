@@ -127,6 +127,19 @@
       { x: 660, y: 360, x1: 240, y1: 360, x2: 660, y2: 360, speed: 130, dir: -1, radius: 18 },
       { x: 450, y: 130, x1: 450, y1: 130, x2: 450, y2: 430, speed: 110, dir: 1, radius: 16 }
     );
+    if (level >= 3) {
+      state.blockers.push({
+        x: 450,
+        y: 280,
+        x1: 180,
+        y1: 280,
+        x2: 720,
+        y2: 280,
+        speed: 165,
+        dir: 1,
+        radius: 17,
+      });
+    }
   }
 
   function spawnDebris() {
@@ -139,6 +152,19 @@
       { x: 660, y: 360, x1: 240, y1: 360, x2: 660, y2: 360, speed: 130, dir: -1, radius: 18 },
       { x: 450, y: 130, x1: 450, y1: 130, x2: 450, y2: 430, speed: 110, dir: 1, radius: 16 }
     );
+    if (level >= 3) {
+      state.blockers.push({
+        x: 450,
+        y: 280,
+        x1: 180,
+        y1: 280,
+        x2: 720,
+        y2: 280,
+        speed: 165,
+        dir: 1,
+        radius: 17,
+      });
+    }
   }
     const fromLeft = Math.random() < 0.5;
     const speed = 90 + Math.random() * 70 + state.level * 12;
@@ -349,8 +375,8 @@
     const drainRate = activeLeaks > 0 ? activeLeaks * (1.8 + state.level * 0.15) : 0;
     state.oxygen = Math.max(0, state.oxygen - drainRate * dt);
 
-    // Spawners (Level 1 & Level 2 have fixed breach counts; Level 3+ spawns extra breaches)
-    if (state.level >= 3) {
+    // Spawners (Level 1-3 have fixed breach counts; Level 4+ spawns extra breaches)
+    if (state.level >= 4) {
       state.spawnTimer -= dt;
       if (state.spawnTimer <= 0) {
         if (state.leaks.length < 6 + Math.min(4, state.level)) {
@@ -475,7 +501,13 @@
 
     // Update HUD
     hudLevel.textContent =
-      state.level === 1 ? "TRAINING" : state.level === 2 ? "OBSTACLE" : `G0161-${state.level}`;
+      state.level === 1
+        ? "TRAINING"
+        : state.level === 2
+        ? "OBSTACLE"
+        : state.level === 3
+        ? "EMERGENCY"
+        : `G0161-${state.level}`;
     hudScore.textContent = state.score;
     const oxyPct = Math.ceil(state.oxygen);
     hudOxygenText.textContent = `${oxyPct}%`;
@@ -613,6 +645,27 @@
     drawSpaceshipInterior();
 
     if (!state) return;
+
+    // Emergency Zone (Level 3+) pulsing red warning lights & alarm vignette
+    if (state.level >= 3 && state.running) {
+      const alarm = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+      ctx.strokeStyle = `rgba(244, 63, 94, ${0.15 + alarm * 0.35})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, W - 10, H - 10);
+
+      const corners = [
+        [56, 56],
+        [W - 56, 56],
+        [56, H - 56],
+        [W - 56, H - 56],
+      ];
+      for (const [cx, cy] of corners) {
+        ctx.fillStyle = `rgba(244, 63, 94, ${0.25 + alarm * 0.65})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 7 + alarm * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     if (state.level === 1 && state.running) {
       ctx.fillStyle = "rgba(13, 21, 38, 0.8)";
