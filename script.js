@@ -80,6 +80,7 @@
       leaks: [],
       canisters: [],
       debris: [],
+      blockers: [],
       particles: [],
     };
   }
@@ -116,7 +117,29 @@
     });
   }
 
+  function setupLevelBlockers(level) {
+    state.blockers = [];
+    if (level < 2) return;
+
+    // Moving blockers that travel along fixed patrol paths
+    state.blockers.push(
+      { x: 240, y: 200, x1: 240, y1: 200, x2: 660, y2: 200, speed: 130, dir: 1, radius: 18 },
+      { x: 660, y: 360, x1: 240, y1: 360, x2: 660, y2: 360, speed: 130, dir: -1, radius: 18 },
+      { x: 450, y: 130, x1: 450, y1: 130, x2: 450, y2: 430, speed: 110, dir: 1, radius: 16 }
+    );
+  }
+
   function spawnDebris() {
+    state.blockers = [];
+    if (level < 2) return;
+
+    // Moving blockers that travel along fixed patrol paths
+    state.blockers.push(
+      { x: 240, y: 200, x1: 240, y1: 200, x2: 660, y2: 200, speed: 130, dir: 1, radius: 18 },
+      { x: 660, y: 360, x1: 240, y1: 360, x2: 660, y2: 360, speed: 130, dir: -1, radius: 18 },
+      { x: 450, y: 130, x1: 450, y1: 130, x2: 450, y2: 430, speed: 110, dir: 1, radius: 16 }
+    );
+  }
     const fromLeft = Math.random() < 0.5;
     const speed = 90 + Math.random() * 70 + state.level * 12;
     state.debris.push({
@@ -171,6 +194,7 @@
     for (let i = 0; i < breachCount; i++) {
       spawnLeak();
     }
+    setupLevelBlockers(state.level);
     overlay.classList.remove("visible");
     finalScoreEl.classList.add("hidden");
     continueBtn.classList.add("hidden");
@@ -325,8 +349,8 @@
     const drainRate = activeLeaks > 0 ? activeLeaks * (1.8 + state.level * 0.15) : 0;
     state.oxygen = Math.max(0, state.oxygen - drainRate * dt);
 
-    // Spawners (Level 1 Training Zone has fixed 2 breaches and no moving debris)
-    if (state.level >= 2) {
+    // Spawners (Level 1 & Level 2 have fixed breach counts; Level 3+ spawns extra breaches)
+    if (state.level >= 3) {
       state.spawnTimer -= dt;
       if (state.spawnTimer <= 0) {
         if (state.leaks.length < 6 + Math.min(4, state.level)) {
@@ -334,7 +358,9 @@
         }
         state.spawnTimer = Math.max(1.2, 3.2 - state.level * 0.18);
       }
+    }
 
+    if (state.level >= 2) {
       state.debrisTimer -= dt;
       if (state.debrisTimer <= 0) {
         spawnDebris();
@@ -360,6 +386,62 @@
       } else if (c.life <= 0) {
         state.canisters.splice(i, 1);
       }
+    }
+
+    // Moving blockers along fixed paths
+    for (const b of state.blockers) {
+      const dxB = b.x2 - b.x1;
+      const dyB = b.y2 - b.y1;
+      const pathLen = Math.hypot(dxB, dyB) || 1;
+      b.x += (dxB / pathLen) * b.speed * b.dir * dt;
+      b.y += (dyB / pathLen) * b.speed * b.dir * dt;
+
+      if (
+        (b.dir === 1 && ((dxB > 0 && b.x >= b.x2) || (dyB > 0 && b.y >= b.y2))) ||
+        (b.dir === -1 && ((dxB > 0 && b.x <= b.x1) || (dyB > 0 && b.y <= b.y1)))
+      ) {
+        b.dir *= -1;
+      }
+
+      const pdx = p.x - b.x;
+      const pdy = p.y - b.y;
+      const pdist = Math.hypot(pdx, pdy);
+      const minP = p.radius + b.radius;
+      if (pdist > 0 && pdist < minP) {
+        const overlap = minP - pdist;
+        p.x += (pdx / pdist) * overlap;
+        p.y += (pdy / pdist) * overlap;
+        if (p.stunTimer <= 0) {
+          p.stunTimer = 0.6;
+          state.oxygen = Math.max(0, state.oxygen - 5);
+          emitParticles(p.x, p.y, "#f43f5e", 10);
+        }
+      }
+    }
+
+    // Moving blockers
+    for (const b of state.blockers) {
+      ctx.strokeStyle = "rgba(244, 63, 94, 0.2)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Debris
@@ -392,7 +474,8 @@
     }
 
     // Update HUD
-    hudLevel.textContent = state.level === 1 ? "TRAINING" : `G0161-${state.level}`;
+    hudLevel.textContent =
+      state.level === 1 ? "TRAINING" : state.level === 2 ? "OBSTACLE" : `G0161-${state.level}`;
     hudScore.textContent = state.score;
     const oxyPct = Math.ceil(state.oxygen);
     hudOxygenText.textContent = `${oxyPct}%`;
@@ -646,6 +729,62 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("O2", c.x, cy + 0.5);
+    }
+
+    // Moving blockers along fixed paths
+    for (const b of state.blockers) {
+      const dxB = b.x2 - b.x1;
+      const dyB = b.y2 - b.y1;
+      const pathLen = Math.hypot(dxB, dyB) || 1;
+      b.x += (dxB / pathLen) * b.speed * b.dir * dt;
+      b.y += (dyB / pathLen) * b.speed * b.dir * dt;
+
+      if (
+        (b.dir === 1 && ((dxB > 0 && b.x >= b.x2) || (dyB > 0 && b.y >= b.y2))) ||
+        (b.dir === -1 && ((dxB > 0 && b.x <= b.x1) || (dyB > 0 && b.y <= b.y1)))
+      ) {
+        b.dir *= -1;
+      }
+
+      const pdx = p.x - b.x;
+      const pdy = p.y - b.y;
+      const pdist = Math.hypot(pdx, pdy);
+      const minP = p.radius + b.radius;
+      if (pdist > 0 && pdist < minP) {
+        const overlap = minP - pdist;
+        p.x += (pdx / pdist) * overlap;
+        p.y += (pdy / pdist) * overlap;
+        if (p.stunTimer <= 0) {
+          p.stunTimer = 0.6;
+          state.oxygen = Math.max(0, state.oxygen - 5);
+          emitParticles(p.x, p.y, "#f43f5e", 10);
+        }
+      }
+    }
+
+    // Moving blockers
+    for (const b of state.blockers) {
+      ctx.strokeStyle = "rgba(244, 63, 94, 0.2)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Debris
