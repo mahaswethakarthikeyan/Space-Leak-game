@@ -33,20 +33,19 @@
     speed: Math.random() * 10 + 4,
   }));
 
-  // Designated hull breach locations around the spaceship interior
+  // Designated hull breach locations on the spaceship walls
   const breachLocations = [
-    { x: 130, y: 68, label: "PORT-A1" },
-    { x: 450, y: 68, label: "BOW-01" },
-    { x: 770, y: 68, label: "STBD-A1" },
-    { x: 76, y: 280, label: "PORT-MID" },
-    { x: 824, y: 280, label: "STBD-MID" },
-    { x: 130, y: 492, label: "PORT-B2" },
-    { x: 450, y: 492, label: "AFT-01" },
-    { x: 770, y: 492, label: "STBD-B2" },
-    { x: 290, y: 195, label: "DECK-L1" },
-    { x: 610, y: 195, label: "DECK-R1" },
-    { x: 290, y: 365, label: "DECK-L2" },
-    { x: 610, y: 365, label: "DECK-R2" },
+    { x: 130, y: 58, label: "PORT-A1", nx: 0, ny: 1 },
+    { x: 320, y: 58, label: "BOW-01", nx: 0, ny: 1 },
+    { x: 580, y: 58, label: "BOW-02", nx: 0, ny: 1 },
+    { x: 770, y: 58, label: "STBD-A1", nx: 0, ny: 1 },
+    { x: 58, y: 190, label: "PORT-M1", nx: 1, ny: 0 },
+    { x: 58, y: 370, label: "PORT-M2", nx: 1, ny: 0 },
+    { x: 842, y: 190, label: "STBD-M1", nx: -1, ny: 0 },
+    { x: 842, y: 370, label: "STBD-M2", nx: -1, ny: 0 },
+    { x: 130, y: 502, label: "PORT-B2", nx: 0, ny: -1 },
+    { x: 450, y: 502, label: "AFT-01", nx: 0, ny: -1 },
+    { x: 770, y: 502, label: "STBD-B2", nx: 0, ny: -1 },
   ];
 
   let state = null;
@@ -91,10 +90,14 @@
     state.leaks.push({
       x: spot.x,
       y: spot.y,
+      nx: spot.nx,
+      ny: spot.ny,
       label: spot.label,
       radius: 18,
       progress: 0,
       maxProgress: Math.max(0.75, 1.35 - state.level * 0.05),
+      status: "active", // "active" | "sealing" | "repaired"
+      sparkTimer: Math.random() * 0.3,
       pulse: Math.random() * Math.PI * 2,
     });
   }
@@ -211,14 +214,48 @@
     for (let i = state.leaks.length - 1; i >= 0; i--) {
       const leak = state.leaks[i];
       leak.pulse += dt * 4;
-      const dist = Math.hypot(p.x - leak.x, p.y - leak.y);
-      if (isSealingInput && p.stunTimer <= 0 && dist < p.radius + leak.radius + 18) {
+
+      // Emit periodic sparks & air leakage particles
+      leak.sparkTimer -= dt;
+      if (leak.sparkTimer <= 0) {
+        leak.sparkTimer = 0.14 + Math.random() * 0.22;
+        emitParticles(leak.x, leak.y, Math.random() < 0.5 ? "#fbbf24" : "#fb7185", 1);
+      }
+      if (Math.random() < 0.35) {
+        state.particles.push({
+          x: leak.x + (Math.random() - 0.5) * 10,
+          y: leak.y + (Math.random() - 0.5) * 10,
+          vx: leak.nx * (55 + Math.random() * 55) + (Math.random() - 0.5) * 30,
+          vy: leak.ny * (55 + Math.random() * 55) + (Math.random() - 0.5) * 30,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          color: "rgba(186, 230, 253, 0.85)",
+          size: 2 + Math.random() * 2,
+        });
+      }
+
+      // Collision detection between player and breach object
+      const dxL = p.x - leak.x;
+      const dyL = p.y - leak.y;
+      const dist = Math.hypot(dxL, dyL);
+      const minDist = p.radius + leak.radius;
+
+      if (dist > 0 && dist < minDist) {
+        const overlap = minDist - dist;
+        p.x += (dxL / dist) * overlap;
+        p.y += (dyL / dist) * overlap;
+      }
+
+      // Separate repair status per breach
+      if (isSealingInput && p.stunTimer <= 0 && dist < minDist + 20) {
         p.sealing = true;
+        leak.status = "sealing";
         leak.progress += dt;
         if (Math.random() < 0.4) {
           emitParticles(leak.x, leak.y, "#38bdf8", 1);
         }
         if (leak.progress >= leak.maxProgress) {
+          leak.status = "repaired";
           emitParticles(leak.x, leak.y, "#22c55e", 16);
           state.leaks.splice(i, 1);
           state.score += 1;
@@ -226,6 +263,7 @@
           state.oxygen = Math.min(100, state.oxygen + 5);
         }
       } else {
+        leak.status = "active";
         leak.progress = Math.max(0, leak.progress - dt * 0.4);
       }
     }
@@ -418,19 +456,46 @@
 
     if (!state) return;
 
-    // Leaks
+    // Leaks (cracks, sparks, and air leakage)
     for (const leak of state.leaks) {
       const pulseR = leak.radius + Math.sin(leak.pulse) * 3;
-      ctx.strokeStyle = "rgba(244, 63, 94, 0.85)";
+
+      // Air leakage stream
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+      ctx.lineWidth = 2;
+      for (let k = -1; k <= 1; k++) {
+        ctx.beginPath();
+        ctx.moveTo(leak.x, leak.y);
+        ctx.lineTo(
+          leak.x + leak.nx * (26 + Math.sin(leak.pulse + k) * 6) + k * 7,
+          leak.y + leak.ny * (26 + Math.sin(leak.pulse + k) * 6) + k * 7
+        );
+        ctx.stroke();
+      }
+
+      // Hull breach glow
+      ctx.strokeStyle = leak.status === "sealing" ? "#38bdf8" : "rgba(244, 63, 94, 0.85)";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(leak.x, leak.y, pulseR, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = "rgba(244, 63, 94, 0.22)";
+      ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
       ctx.beginPath();
       ctx.arc(leak.x, leak.y, leak.radius * 0.65, 0, Math.PI * 2);
       ctx.fill();
+
+      // Jagged cracks
+      ctx.strokeStyle = "#fca5a5";
+      ctx.lineWidth = 1.5;
+      for (let c = 0; c < 4; c++) {
+        const ca = (Math.PI / 2) * c + 0.4;
+        ctx.beginPath();
+        ctx.moveTo(leak.x, leak.y);
+        ctx.lineTo(leak.x + Math.cos(ca) * 9, leak.y + Math.sin(ca) * 9);
+        ctx.lineTo(leak.x + Math.cos(ca + 0.25) * 16, leak.y + Math.sin(ca + 0.25) * 16);
+        ctx.stroke();
+      }
 
       if (leak.progress > 0) {
         const ratio = leak.progress / leak.maxProgress;
