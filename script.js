@@ -213,9 +213,11 @@
 
     for (let i = state.leaks.length - 1; i >= 0; i--) {
       const leak = state.leaks[i];
+      if (leak.status === "repaired") continue;
+
       leak.pulse += dt * 4;
 
-      // Emit periodic sparks & air leakage particles
+      // Emit periodic sparks & air leakage particles only while unrepaired
       leak.sparkTimer -= dt;
       if (leak.sparkTimer <= 0) {
         leak.sparkTimer = 0.14 + Math.random() * 0.22;
@@ -250,7 +252,7 @@
       const inRange = dist < minDist + 26;
       leak.nearby = inRange;
 
-      if (isSealingInput && p.stunTimer <= 0 && inRange) {
+      if (inRange && p.stunTimer <= 0 && (isSealingInput || leak.status === "sealing")) {
         p.sealing = true;
         leak.status = "sealing";
         leak.progress += dt;
@@ -258,9 +260,10 @@
           emitParticles(leak.x, leak.y, "#38bdf8", 1);
         }
         if (leak.progress >= leak.maxProgress) {
+          leak.progress = leak.maxProgress;
           leak.status = "repaired";
+          leak.nearby = false;
           emitParticles(leak.x, leak.y, "#22c55e", 16);
-          state.leaks.splice(i, 1);
           state.score += 1;
           state.level = 1 + Math.floor(state.score / 5);
           state.oxygen = Math.min(100, state.oxygen + 5);
@@ -271,8 +274,9 @@
       }
     }
 
-    // Drain oxygen based on active leaks
-    const drainRate = 1.6 + state.leaks.length * (1.35 + state.level * 0.12);
+    // Drain oxygen based on active (unrepaired) leaks
+    const activeLeaks = state.leaks.filter((l) => l.status !== "repaired").length;
+    const drainRate = 1.6 + activeLeaks * (1.35 + state.level * 0.12);
     state.oxygen = Math.max(0, state.oxygen - drainRate * dt);
 
     // Spawners
@@ -461,6 +465,18 @@
 
     // Leaks (cracks, sparks, and air leakage)
     for (const leak of state.leaks) {
+      if (leak.status === "repaired") {
+        // Sealed hull patch (leakage animation stopped)
+        ctx.fillStyle = "rgba(34, 197, 94, 0.22)";
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(leak.x, leak.y, leak.radius * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+
       const pulseR = leak.radius + Math.sin(leak.pulse) * 3;
 
       // Air leakage stream
@@ -501,12 +517,19 @@
       }
 
       if (leak.progress > 0) {
-        const ratio = leak.progress / leak.maxProgress;
+        const ratio = Math.min(1, leak.progress / leak.maxProgress);
+        const barY = leak.y < 100 ? leak.y + 34 : leak.y - 34;
+        const barW = 84;
+        const barH = 10;
+
+        ctx.fillStyle = "rgba(13, 21, 38, 0.92)";
         ctx.strokeStyle = "#22c55e";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(leak.x, leak.y, leak.radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
-        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.fillRect(leak.x - barW / 2, barY - barH / 2, barW, barH);
+        ctx.strokeRect(leak.x - barW / 2, barY - barH / 2, barW, barH);
+
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(leak.x - barW / 2 + 1, barY - barH / 2 + 1, (barW - 2) * ratio, barH - 2);
       }
 
       if (leak.nearby && leak.status !== "sealing") {
