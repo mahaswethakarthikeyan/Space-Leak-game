@@ -37,6 +37,7 @@
         <span id="hud-best" class="value">0</span>
       </div>
       <button id="mute-btn" class="mute-btn" type="button" title="Toggle Sound">🔊</button>
+      <button id="pause-btn" class="mute-btn" type="button" title="Pause (ESC)">⏸</button>
     </header>
 
     <div id="canvas-wrapper">
@@ -69,6 +70,19 @@
           <h2>SELECT LEVEL</h2>
           <div id="level-grid" class="level-grid"></div>
           <button id="close-levels-btn" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+
+      <div id="pause-modal" class="overlay">
+        <div class="panel">
+          <p class="code">SYSTEM STANDBY</p>
+          <h2>PAUSED</h2>
+          <p>All timers and oxygen systems are on hold.</p>
+          <div class="overlay-actions">
+            <button id="resume-btn" type="button">RESUME</button>
+            <button id="pause-restart-btn" type="button">RESTART</button>
+            <button id="pause-menu-btn" type="button">MAIN MENU</button>
+          </div>
         </div>
       </div>
 

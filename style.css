@@ -37,7 +37,7 @@ body {
 
 #hud {
   display: grid;
-  grid-template-columns: auto auto 1fr auto auto auto auto;
+  grid-template-columns: auto auto 1fr auto auto auto auto auto;
   gap: 12px;
   align-items: center;
   background: var(--panel);
@@ -257,7 +257,8 @@ body {
   background: rgba(56, 189, 248, 0.14);
 }
 
-#restart-btn {
+#restart-btn,
+#resume-btn {
   background: var(--accent);
   color: #04101f;
   border: none;
@@ -268,6 +269,19 @@ body {
   letter-spacing: 0.08em;
   cursor: pointer;
   box-shadow: 0 0 20px var(--accent-glow);
+}
+
+#pause-restart-btn,
+#pause-menu-btn {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 12px 20px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
 }
 
 .level-grid {

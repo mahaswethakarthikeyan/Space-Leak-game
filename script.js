@@ -26,6 +26,11 @@
   const howToPlayModal = document.getElementById("how-to-play-modal");
   const closeGuideBtn = document.getElementById("close-guide-btn");
   const muteBtn = document.getElementById("mute-btn");
+  const pauseBtn = document.getElementById("pause-btn");
+  const pauseModal = document.getElementById("pause-modal");
+  const resumeBtn = document.getElementById("resume-btn");
+  const pauseRestartBtn = document.getElementById("pause-restart-btn");
+  const pauseMenuBtn = document.getElementById("pause-menu-btn");
 
   let audioCtx = null;
   let muted = false;
@@ -158,6 +163,7 @@
   function createInitialState() {
     return {
       running: true,
+      paused: false,
       oxygen: 100,
       score: 0,
       level: 1,
@@ -335,7 +341,17 @@
     startLevel(state.level + 1, state.score);
   }
 
+  function togglePause() {
+    if (!state || !state.running || state.paused) return;
+    state.paused = !state.paused;
+    pauseModal.classList.toggle("visible", state.paused);
+    if (!state.paused) {
+      lastTime = performance.now();
+    }
+  }
+
   function showMainMenu() {
+    pauseModal.classList.remove("visible");
     state = null;
     overlayTitle.textContent = "SPACE LEAK";
     overlayDesc.textContent =
@@ -423,7 +439,7 @@
       if (s.x < 0) s.x = W;
     }
 
-    if (!state || !state.running) return;
+    if (!state || !state.running || state.paused) return;
 
     const p = state.player;
     if (p.stunTimer > 0) {
@@ -1123,6 +1139,10 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if (e.code === "Escape") {
+      togglePause();
+      return;
+    }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
     }
@@ -1165,6 +1185,13 @@
     muted = !muted;
     muteBtn.textContent = muted ? "🔇" : "🔊";
   });
+  pauseBtn.addEventListener("click", togglePause);
+  resumeBtn.addEventListener("click", togglePause);
+  pauseRestartBtn.addEventListener("click", () => {
+    pauseModal.classList.remove("visible");
+    startLevel(state ? state.level : 1, 0);
+  });
+  pauseMenuBtn.addEventListener("click", showMainMenu);
 
   // Initial background render
   draw();
