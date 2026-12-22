@@ -220,6 +220,12 @@
     for (let i = 0; i < breachCount; i++) {
       spawnLeak();
     }
+    if (state.level >= 5 && state.leaks.length > 0) {
+      const crit = state.leaks[0];
+      crit.critical = true;
+      crit.radius = 24;
+      crit.maxProgress = 2.6;
+    }
     setupLevelBlockers(state.level);
     overlay.classList.remove("visible");
     finalScoreEl.classList.add("hidden");
@@ -236,11 +242,14 @@
       localStorage.setItem(STORAGE_KEY, String(bestScore));
       hudBest.textContent = bestScore;
     }
-    overlayTitle.textContent = "SECTOR SECURED";
-    overlayDesc.textContent = `All hull breaches in Sector G0161-${state.level} repaired!`;
+    const isFinal = state.level >= 5;
+    overlayTitle.textContent = isFinal ? "MISSION COMPLETE" : "SECTOR SECURED";
+    overlayDesc.textContent = isFinal
+      ? "All 5 sectors including the Critical Mission are secured. Station G0161 is saved!"
+      : `All hull breaches in Sector G0161-${state.level} repaired!`;
     finalScoreEl.textContent = `Score: ${state.score}  |  Best: ${bestScore}`;
     finalScoreEl.classList.remove("hidden");
-    continueBtn.classList.remove("hidden");
+    continueBtn.classList.toggle("hidden", isFinal);
     startBtn.textContent = "RESTART";
     overlay.classList.add("visible");
   }
@@ -509,6 +518,8 @@
         ? "EMERGENCY"
         : state.level === 4
         ? "POWER FAIL"
+        : state.level === 5
+        ? "CRITICAL"
         : `G0161-${state.level}`;
     hudScore.textContent = state.score;
     const oxyPct = Math.ceil(state.oxygen);
@@ -715,8 +726,13 @@
       }
 
       // Hull breach glow
-      ctx.strokeStyle = leak.status === "sealing" ? "#38bdf8" : "rgba(244, 63, 94, 0.85)";
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle =
+        leak.status === "sealing"
+          ? "#38bdf8"
+          : leak.critical
+          ? "#fbbf24"
+          : "rgba(244, 63, 94, 0.85)";
+      ctx.lineWidth = leak.critical ? 3.5 : 2.5;
       ctx.beginPath();
       ctx.arc(leak.x, leak.y, pulseR, 0, Math.PI * 2);
       ctx.stroke();
@@ -736,6 +752,13 @@
         ctx.lineTo(leak.x + Math.cos(ca) * 9, leak.y + Math.sin(ca) * 9);
         ctx.lineTo(leak.x + Math.cos(ca + 0.25) * 16, leak.y + Math.sin(ca + 0.25) * 16);
         ctx.stroke();
+      }
+
+      if (leak.critical) {
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("CRITICAL", leak.x, leak.y + leak.radius + 14);
       }
 
       if (leak.progress > 0) {
