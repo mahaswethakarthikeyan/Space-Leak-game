@@ -264,8 +264,9 @@
           leak.status = "repaired";
           leak.nearby = false;
           emitParticles(leak.x, leak.y, "#22c55e", 16);
-          state.score += 1;
-          state.level = 1 + Math.floor(state.score / 5);
+          state.score += 100;
+          hudScore.textContent = state.score;
+          state.level = 1 + Math.floor(state.score / 500);
           state.oxygen = Math.min(100, state.oxygen + 5);
         }
       } else {
