@@ -274,9 +274,9 @@
       }
     }
 
-    // Drain oxygen based on active (unrepaired) leaks
+    // Drain oxygen only while active (unrepaired) hull breaches exist
     const activeLeaks = state.leaks.filter((l) => l.status !== "repaired").length;
-    const drainRate = 1.6 + activeLeaks * (1.35 + state.level * 0.12);
+    const drainRate = activeLeaks > 0 ? activeLeaks * (1.8 + state.level * 0.15) : 0;
     state.oxygen = Math.max(0, state.oxygen - drainRate * dt);
 
     // Spawners
