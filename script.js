@@ -6,6 +6,7 @@
   const hudTime = document.getElementById("hud-time");
   const hudOxygenBar = document.getElementById("oxygen-bar");
   const hudOxygenText = document.getElementById("hud-oxygen-text");
+  const hudBreaches = document.getElementById("hud-breaches");
   const hudScore = document.getElementById("hud-score");
   const hudBest = document.getElementById("hud-best");
 
@@ -524,11 +525,13 @@
         : state.level === 5
         ? "CRITICAL"
         : `G0161-${state.level}`;
+    hudBreaches.textContent = activeLeaks;
     hudScore.textContent = state.score;
     const oxyPct = Math.ceil(state.oxygen);
     hudOxygenText.textContent = `${oxyPct}%`;
     hudOxygenBar.style.width = `${state.oxygen}%`;
     hudOxygenBar.classList.toggle("low", state.oxygen < 30);
+    hudOxygenText.classList.toggle("low", state.oxygen < 30);
 
     // Independent countdown timer for Level 2+
     if (state.level >= 2 && state.timeLeft !== null) {
@@ -778,6 +781,12 @@
 
         ctx.fillStyle = "#22c55e";
         ctx.fillRect(leak.x - barW / 2 + 1, barY - barH / 2 + 1, (barW - 2) * ratio, barH - 2);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`${Math.round(ratio * 100)}%`, leak.x, barY);
       }
 
       if (leak.nearby && leak.status !== "sealing") {
