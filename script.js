@@ -13,6 +13,7 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
   const finalScoreEl = document.getElementById("final-score");
+  const continueBtn = document.getElementById("continue-btn");
   const startBtn = document.getElementById("start-btn");
 
   const W = canvas.width;
@@ -152,9 +153,46 @@
     spawnLeak();
     overlay.classList.remove("visible");
     finalScoreEl.classList.add("hidden");
+    continueBtn.classList.add("hidden");
     lastTime = performance.now();
     if (animId) cancelAnimationFrame(animId);
     animId = requestAnimationFrame(loop);
+  }
+
+  function continueNextSector() {
+    const nextLevel = state.level + 1;
+    const carriedScore = state.score;
+    state = createInitialState();
+    state.level = nextLevel;
+    state.score = carriedScore;
+    state.oxygen = 100;
+    state.timeLeft = Math.max(25, 50 - (state.level - 2) * 5);
+    const breachCount = Math.min(6, 2 + state.level - 1);
+    for (let i = 0; i < breachCount; i++) {
+      spawnLeak();
+    }
+    overlay.classList.remove("visible");
+    finalScoreEl.classList.add("hidden");
+    continueBtn.classList.add("hidden");
+    lastTime = performance.now();
+    if (animId) cancelAnimationFrame(animId);
+    animId = requestAnimationFrame(loop);
+  }
+
+  function winGame() {
+    state.running = false;
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+      hudBest.textContent = bestScore;
+    }
+    overlayTitle.textContent = "SECTOR SECURED";
+    overlayDesc.textContent = `All hull breaches in Sector G0161-${state.level} repaired!`;
+    finalScoreEl.textContent = `Score: ${state.score}  |  Best: ${bestScore}`;
+    finalScoreEl.classList.remove("hidden");
+    continueBtn.classList.remove("hidden");
+    startBtn.textContent = "RESTART";
+    overlay.classList.add("visible");
   }
 
   function endGame(title = "OXYGEN DEPLETED", desc = "Sector G0161 lost pressure. Ready for another repair run?") {
@@ -168,7 +206,8 @@
     overlayDesc.textContent = desc;
     finalScoreEl.textContent = `Score: ${state.score}  |  Best: ${bestScore}`;
     finalScoreEl.classList.remove("hidden");
-    startBtn.textContent = "RETRY SECTOR";
+    continueBtn.classList.add("hidden");
+    startBtn.textContent = "RESTART";
     overlay.classList.add("visible");
   }
 
@@ -370,6 +409,12 @@
     } else {
       hudTime.textContent = "--";
       hudTime.classList.remove("low");
+    }
+
+    // Win condition: all hull breaches repaired
+    if (activeLeaks === 0 && state.leaks.length > 0) {
+      winGame();
+      return;
     }
 
     if (state.oxygen <= 0) {
@@ -684,6 +729,7 @@
     pointerDown = false;
   });
 
+  continueBtn.addEventListener("click", continueNextSector);
   startBtn.addEventListener("click", startGame);
 
   // Initial background render
